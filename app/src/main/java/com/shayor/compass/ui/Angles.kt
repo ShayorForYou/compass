@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 val DIRECTION_NAMES = arrayOf(
-    "NORTH", "NORTHEAST", "EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST",
+    "North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest",
 )
 
 fun normalizeDegrees(degrees: Float): Float {
@@ -21,7 +21,7 @@ fun shortestDelta(from: Float, to: Float): Float {
     return d
 }
 
-/** 34.0308 -> 34°01′51″ */
+/** 34.0308 -> 34°01'51" */
 fun toDms(value: Double): String {
     val a = abs(value)
     var d = floor(a).toInt()
@@ -30,5 +30,5 @@ fun toDms(value: Double): String {
     var s = ((minutesFull - m) * 60.0).roundToInt()
     if (s == 60) { s = 0; m++ }
     if (m == 60) { m = 0; d++ }
-    return "$d°${m.toString().padStart(2, '0')}′${s.toString().padStart(2, '0')}″"
+    return "$d°${m.toString().padStart(2, '0')}'${s.toString().padStart(2, '0')}\""
 }

@@ -7,10 +7,10 @@
 **A fast, precise compass and surface level for Android — built with Jetpack Compose.**
 
 [![CI](https://github.com/ShayorForYou/compass/actions/workflows/ci.yml/badge.svg)](https://github.com/ShayorForYou/compass/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ShayorForYou/compass?include_prereleases&sort=semver&color=0A84FF)](https://github.com/ShayorForYou/compass/releases/latest)
+[![Release](https://img.shields.io/github/v/release/ShayorForYou/compass?include_prereleases&sort=semver&color=D9982A)](https://github.com/ShayorForYou/compass/releases/latest)
 ![Min SDK](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4?logo=jetpackcompose&logoColor=white)
 
 [**Download the latest APK**](https://github.com/ShayorForYou/compass/releases/latest)
 
@@ -30,7 +30,7 @@
     <td align="center"><sub>Surface level</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/settings.png" width="200" alt="Settings sheet" /></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="200" alt="Settings" /></td>
     <td align="center"><img src="docs/screenshots/calibration.png" width="200" alt="Calibration guide" /></td>
     <td></td>
   </tr>
@@ -44,13 +44,14 @@
 ## Features
 
 - **Smooth, stable heading** — fused rotation-vector sensor (gyro-assisted), with an accelerometer + magnetometer fallback. The heading stays steady whether the phone is flat or upright.
-- **Precision dial** — 2° tick ring, colour-coded cardinal points and a fixed lubber line; the needle eases toward each reading in sync with the display refresh rate.
+- **Precision dial** — 2° tick ring on a frosted glass disc. A gold arc shows how far north is and which way to turn, and the dial glows when you face it.
+- **Light that points north** — the gold light behind the glass stands where north is and circles the screen as you turn.
 - **True or magnetic north** — corrects for local magnetic declination using your location.
 - **Live coordinates & address** — latitude/longitude in degrees-minutes-seconds plus a reverse-geocoded street address.
 - **Surface level** — mini bubble level on the main screen; tap it for a full-screen level with pitch and roll.
 - **Calibration guide** — accuracy indicator that pulses when calibration is needed, an animated figure-8 guide, and automatic completion once accuracy reaches *High*.
 - **Haptic ticks** — a gentle tick at every 30° mark, stronger on cardinal points.
-- **Light, dark or auto theme** with a smooth cross-fade, plus *keep screen on*.
+- **Light, dark or auto theme** that spreads over the screen from the button you tap, plus *keep screen on*.
 
 ## Performance
 
@@ -59,9 +60,11 @@ The app is designed to stay at the display's full frame rate while using as litt
 | Technique | Effect |
 | --- | --- |
 | Sensors are read on a dedicated background thread and published through lock-free volatile fields | Sensor callbacks never block the UI thread |
-| One frame-synced loop eases the needle and bubble with a frame-rate–independent filter | Smooth motion at 60/90/120 Hz, independent of the sensor rate |
-| The loop **suspends** when everything has settled, until the next sensor sample | A still phone costs no frames |
-| The dial is drawn once and rotated as a hardware layer | Turning the phone never re-measures text or redraws the dial |
+| One frame-synced loop moves the needle and bubble with exactly solved, critically damped springs | Fluid motion at 60/90/120 Hz, independent of the ~50 Hz sensor rate |
+| The loop **suspends** when everything has settled, and follows only what the current screen shows | A still phone costs no frames |
+| The dial, glass panels and resting lights are painted once into textures; the dial and the gold light then only move as layers | Turning the phone never re-measures text or redraws the dial |
+| Fast-changing numbers are drawn from glyphs measured once | No text layout while they run |
+| Colours are read while drawing | A theme change redraws the app without recomposing it |
 | Per-frame values are read only in draw/layer lambdas | No recomposition while the compass moves |
 | Sensors and GPS are active only while the app is visible; geocoding is rate-limited and distance-gated | Minimal battery and network use |
 
@@ -99,14 +102,16 @@ app/src/main/java/com/shayor/compass/
 ├── location/LocationTracker.kt  LocationManager + reverse geocoding
 ├── data/AppSettings.kt        Persisted, observable preferences
 └── ui/
-    ├── CompassScreen.kt       Main screen layout
-    ├── CompassDial.kt         Rotating dial and arrow
-    ├── LiveReadings.kt        Frame-synced smoothing loop and haptics
-    ├── Level.kt               Bubble level and full-screen level
-    ├── Calibration.kt         Calibration guide
-    ├── SettingsSheet.kt       Settings bottom sheet
-    ├── Glyphs.kt              Custom-drawn icons, accuracy pill, switch
-    └── theme/Theme.kt         Colours, typography (Plus Jakarta Sans)
+    ├── CompassApp.kt          Screens, transitions, predictive back
+    ├── HomeScreen.kt          Main screen
+    ├── CompassDial.kt         Rotating dial, north arc and needle
+    ├── LevelScreen.kt         Full-screen level
+    ├── CalibrationScreen.kt   Calibration guide
+    ├── SettingsScreen.kt      Settings
+    ├── LiveReadings.kt        Frame-synced motion loop and haptics
+    ├── Readouts.kt            Slow read-outs: accuracy, field, altitude, pressure
+    ├── Accuracy.kt            Accuracy and interference assessment
+    └── kit/                   Colours, type (Outfit), glass, lights, controls, theme reveal
 ```
 
 ## CI/CD

@@ -85,12 +85,17 @@ class CompassEngine(context: Context) : SensorEventListener {
     @Volatile private var parkedHeading = 0f
     @Volatile private var parkedTiltX = 0f
     @Volatile private var parkedTiltY = 0f
+    @Volatile private var watchHeading = true
+    @Volatile private var watchTilt = true
 
     /**
      * Suspends until a sample moves past the wake thresholds of the shown values (or may have: a stale wake-up is
-     * possible, so callers re-check). [heading] is magnetic; NaN wakes on the first heading.
+     * possible, so callers re-check). [heading] is magnetic; NaN wakes on the first heading. Only the values that are
+     * on screen are watched.
      */
-    suspend fun awaitChange(heading: Float, tiltX: Float, tiltY: Float) {
+    suspend fun awaitChange(heading: Float, tiltX: Float, tiltY: Float, watchHeading: Boolean, watchTilt: Boolean) {
+        this.watchHeading = watchHeading
+        this.watchTilt = watchTilt
         parkedHeading = heading
         parkedTiltX = tiltX
         parkedTiltY = tiltY
@@ -108,14 +113,14 @@ class CompassEngine(context: Context) : SensorEventListener {
     }
 
     private fun movedFromParked(): Boolean {
-        if (hasHeading) {
+        if (watchHeading && hasHeading) {
             val h = parkedHeading
             if (h.isNaN()) return true
             var d = abs(headingDegrees - h) % 360f
             if (d > 180f) d = 360f - d
             if (d >= HEADING_WAKE_DEG) return true
         }
-        return hasTilt && (abs(tiltX - parkedTiltX) >= TILT_WAKE || abs(tiltY - parkedTiltY) >= TILT_WAKE)
+        return watchTilt && hasTilt && (abs(tiltX - parkedTiltX) >= TILT_WAKE || abs(tiltY - parkedTiltY) >= TILT_WAKE)
     }
 
     // ---- Sensor-thread-only scratch state (no allocations per event) -----------------------------------------

@@ -19,6 +19,7 @@ import com.shayor.compass.sensor.HEADING_WAKE_DEG
 import com.shayor.compass.sensor.TILT_WAKE
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -29,21 +30,46 @@ import kotlin.math.roundToInt
 class LiveReadings {
     /** Displayed heading in degrees [0, 360). */
     var heading by mutableFloatStateOf(0f)
-    /** Index into [DIRECTIONS], with hysteresis so the label never flickers at a sector boundary. -1 = unknown. */
+    /** Whole-degree read-out, with hysteresis so it never flickers between two numbers. */
+    var degrees by mutableIntStateOf(0)
+    /** Position of the rolling number wheels, [0, 360); comes to rest exactly on [degrees]. */
+    var wheels by mutableFloatStateOf(0f)
+    /** Index into [DIRECTION_NAMES], with hysteresis so the label never flickers at a sector boundary. -1 = unknown. */
     var directionIndex by mutableIntStateOf(-1)
+    /** Whether the last change of [directionIndex] was clockwise. */
+    var clockwise = true
     /** Smoothed screen-space tilt (unit gravity components). */
     var tiltX by mutableFloatStateOf(0f)
     var tiltY by mutableFloatStateOf(0f)
 }
 
-private const val HEADING_RESPONSE = 9f   // 1/s – higher = snappier needle
-private const val BUBBLE_RESPONSE = 7f
+private const val HEADING_OMEGA = 17f // rad/s – higher = snappier needle
+private const val BUBBLE_OMEGA = 13f
+private const val WHEEL_RESPONSE = 18f // 1/s
 
 /**
- * Pulls the latest sensor values on every vsync and eases the displayed values toward them with a
- * frame-rate independent exponential filter. A value starts moving only once the sensor is past its wake
- * threshold, then eases all the way to its target. When everything has settled the loop parks in the engine,
- * which wakes it only for a real change, so a still phone costs no frames and almost no CPU.
+ * A critically damped spring, solved exactly for any frame time. Unlike a plain easing filter its speed is continuous,
+ * so motion stays fluid at 120 Hz although the sensors deliver only about 50 samples a second.
+ */
+private class Glide(private val omega: Float) {
+    var velocity = 0f
+
+    /** The new distance from the target, given the current one. */
+    fun step(distance: Float, dt: Float): Float {
+        val push = (velocity + omega * distance) * dt
+        val decay = exp(-omega * dt)
+        velocity = (velocity - omega * push) * decay
+        return (distance + push) * decay
+    }
+}
+
+/**
+ * Pulls the latest sensor values on every vsync and glides the displayed values toward them. A value starts moving only
+ * once the sensor is past its wake threshold, then travels all the way to its target. When everything has settled the
+ * loop parks in the engine, which wakes it only for a real change, so a still phone costs no frames and almost no CPU.
+ *
+ * Only what is on screen is followed: [followHeading] on the compass, [followTilt] there and on the level. With neither,
+ * no loop runs at all.
  */
 @Composable
 fun SensorAnimationLoop(
@@ -51,14 +77,20 @@ fun SensorAnimationLoop(
     live: LiveReadings,
     headingOffset: Float,
     hapticsEnabled: Boolean,
+    followHeading: Boolean,
+    followTilt: Boolean,
 ) {
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val offset by rememberUpdatedState(headingOffset)
     val haptics by rememberUpdatedState(hapticsEnabled)
 
-    LaunchedEffect(engine, lifecycle) {
+    // Restarts on a new offset too, so switching to true north turns the dial even on a phone that lies still.
+    LaunchedEffect(engine, lifecycle, headingOffset, followHeading, followTilt) {
+        if (!followHeading && !followTilt) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val turn = Glide(HEADING_OMEGA)
+            val rollX = Glide(BUBBLE_OMEGA)
+            val rollY = Glide(BUBBLE_OMEGA)
             var lastNanos = 0L
             var firedLabel = -1
             var hapticsArmed = false
@@ -70,35 +102,49 @@ fun SensorAnimationLoop(
                 lastNanos = now
                 var moving = false
 
-                if (engine.hasHeading) {
-                    val target = normalizeDegrees(engine.headingDegrees + offset)
-                    val current = live.heading
-                    val delta = shortestDelta(current, target)
-                    if (abs(delta) >= HEADING_WAKE_DEG) headingMoving = true
-                    val next = if (!headingMoving) {
-                        current
-                    } else if (abs(delta) < 0.01f) {
-                        headingMoving = false
-                        target
-                    } else {
-                        moving = true
-                        normalizeDegrees(current + delta * (1f - exp(-dt * HEADING_RESPONSE)))
+                if (followHeading && engine.hasHeading) {
+                    val target = normalizeDegrees(engine.headingDegrees + headingOffset)
+                    val distance = shortestDelta(target, live.heading)
+                    if (abs(distance) >= HEADING_WAKE_DEG) headingMoving = true
+                    if (headingMoving) {
+                        val left = turn.step(distance, dt)
+                        if (abs(left) < 0.04f && abs(turn.velocity) < 0.8f) {
+                            headingMoving = false
+                            turn.velocity = 0f
+                            live.heading = target
+                        } else {
+                            moving = true
+                            live.heading = normalizeDegrees(target + left)
+                        }
                     }
-                    live.heading = next
+                    val heading = live.heading
+
+                    // The read-out changes a little past the halfway point.
+                    if (abs(shortestDelta(live.degrees.toFloat(), heading)) > 0.6f) live.degrees = heading.roundToInt() % 360
+                    val toWheel = shortestDelta(live.wheels, live.degrees.toFloat())
+                    if (toWheel != 0f) {
+                        if (abs(toWheel) < 0.012f) {
+                            live.wheels = live.degrees.toFloat()
+                        } else {
+                            live.wheels = normalizeDegrees(live.wheels + toWheel * (1f - exp(-dt * WHEEL_RESPONSE)))
+                            moving = true
+                        }
+                    }
 
                     // Direction label with ±1.5° hysteresis.
-                    val sector = ((next + 22.5f) / 45f).toInt() % 8
+                    val sector = ((heading + 22.5f) / 45f).toInt() % 8
                     if (sector != live.directionIndex &&
-                        (live.directionIndex < 0 || abs(shortestDelta(sector * 45f, next)) < 21f)
+                        (live.directionIndex < 0 || abs(shortestDelta(sector * 45f, heading)) < 21f)
                     ) {
+                        live.clockwise = (sector - live.directionIndex + 8) % 8 in 1..4
                         live.directionIndex = sector
                     }
 
                     // Haptic tick on every 30° mark (stronger on cardinals). Armed once the intro spin settles.
-                    if (!hapticsArmed && abs(delta) < 2f) hapticsArmed = true
-                    val nearest = (next / 30f).roundToInt() % 12
-                    if (firedLabel >= 0 && abs(shortestDelta(firedLabel * 30f, next)) > 4f) firedLabel = -1
-                    if (abs(shortestDelta(nearest * 30f, next)) < 1f && nearest != firedLabel) {
+                    if (!hapticsArmed && abs(distance) < 2f) hapticsArmed = true
+                    val nearest = (heading / 30f).roundToInt() % 12
+                    if (firedLabel >= 0 && abs(shortestDelta(firedLabel * 30f, heading)) > 4f) firedLabel = -1
+                    if (abs(shortestDelta(nearest * 30f, heading)) < 1f && nearest != firedLabel) {
                         if (hapticsArmed && haptics) {
                             view.performHapticFeedback(
                                 if (nearest % 3 == 0) HapticFeedbackConstants.VIRTUAL_KEY
@@ -109,25 +155,32 @@ fun SensorAnimationLoop(
                     }
                 }
 
-                if (engine.hasTilt) {
-                    val k = 1f - exp(-dt * BUBBLE_RESPONSE)
-                    val dx = engine.tiltX - live.tiltX
-                    val dy = engine.tiltY - live.tiltY
+                if (followTilt && engine.hasTilt) {
+                    val targetX = engine.tiltX
+                    val targetY = engine.tiltY
+                    val dx = live.tiltX - targetX
+                    val dy = live.tiltY - targetY
                     if (abs(dx) >= TILT_WAKE || abs(dy) >= TILT_WAKE) tiltMoving = true
-                    if (tiltMoving && (abs(dx) > 1e-4f || abs(dy) > 1e-4f)) {
-                        live.tiltX += dx * k
-                        live.tiltY += dy * k
-                        moving = true
-                    } else {
-                        tiltMoving = false
+                    if (tiltMoving) {
+                        val leftX = rollX.step(dx, dt)
+                        val leftY = rollY.step(dy, dt)
+                        if (hypot(leftX, leftY) < 4e-4f && hypot(rollX.velocity, rollY.velocity) < 6e-3f) {
+                            tiltMoving = false
+                            rollX.velocity = 0f
+                            rollY.velocity = 0f
+                        } else {
+                            moving = true
+                        }
+                        live.tiltX = targetX + leftX
+                        live.tiltY = targetY + leftY
                     }
                 }
 
                 if (!moving) {
                     do {
-                        val shown = if (live.directionIndex < 0) Float.NaN else normalizeDegrees(live.heading - offset)
-                        engine.awaitChange(shown, live.tiltX, live.tiltY)
-                    } while (!engine.needsFrame(live, offset))
+                        val shown = if (live.directionIndex < 0) Float.NaN else normalizeDegrees(live.heading - headingOffset)
+                        engine.awaitChange(shown, live.tiltX, live.tiltY, followHeading, followTilt)
+                    } while (!engine.needsFrame(live, headingOffset, followHeading, followTilt))
                     lastNanos = 0L
                 }
             }
@@ -135,11 +188,11 @@ fun SensorAnimationLoop(
     }
 }
 
-private fun CompassEngine.needsFrame(live: LiveReadings, offset: Float): Boolean {
-    if (hasHeading) {
+private fun CompassEngine.needsFrame(live: LiveReadings, offset: Float, heading: Boolean, tilt: Boolean): Boolean {
+    if (heading && hasHeading) {
         if (live.directionIndex < 0) return true
         val target = normalizeDegrees(headingDegrees + offset)
         if (abs(shortestDelta(live.heading, target)) >= HEADING_WAKE_DEG) return true
     }
-    return hasTilt && (abs(tiltX - live.tiltX) >= TILT_WAKE || abs(tiltY - live.tiltY) >= TILT_WAKE)
+    return tilt && hasTilt && (abs(tiltX - live.tiltX) >= TILT_WAKE || abs(tiltY - live.tiltY) >= TILT_WAKE)
 }

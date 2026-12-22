@@ -1,0 +1,4 @@
+# Compiles the app's own code ahead of time, so the first launch and first animations are already fast.
+# Compose ships its own profile, which is merged with this one.
+HSPLcom/shayor/compass/**;->**(**)**
+Lcom/shayor/compass/**;

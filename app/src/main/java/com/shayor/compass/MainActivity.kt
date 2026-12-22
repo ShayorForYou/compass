@@ -3,6 +3,7 @@ package com.shayor.compass
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -13,16 +14,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.shayor.compass.data.AppSettings
-import com.shayor.compass.data.ThemeMode
 import com.shayor.compass.location.LocationTracker
 import com.shayor.compass.sensor.CompassEngine
-import com.shayor.compass.ui.CompassScreen
-import com.shayor.compass.ui.theme.CompassTheme
+import com.shayor.compass.ui.CompassApp
+import com.shayor.compass.ui.kit.Tone
 
 class MainActivity : ComponentActivity() {
 
@@ -66,12 +68,12 @@ class MainActivity : ComponentActivity() {
             locationPermission.launch(LOCATION_PERMISSIONS)
         }
 
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        Tone.dark = settings.theme.isDark(night)
         setContent {
-            val dark = when (settings.theme) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
+            val dark = settings.theme.isDark(isSystemInDarkTheme())
+            // Applied before this frame is drawn; nothing reads it in composition.
+            SideEffect { Tone.dark = dark }
             LaunchedEffect(dark) {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !dark
@@ -93,15 +95,12 @@ class MainActivity : ComponentActivity() {
                     preferredRefreshRate = if (smoothMotion) 0f else BATTERY_REFRESH_RATE
                 }
             }
-            CompassTheme(darkTheme = dark) {
-                CompassScreen(
-                    engine = engine,
-                    tracker = tracker,
-                    settings = settings,
-                    onRequestLocation = ::requestLocation,
-                    onOpenLocationSettings = ::openLocationSettings,
-                )
+            LaunchedEffect(Unit) {
+                // The app paints every pixel itself from the first frame on, so the window needn't paint them too.
+                withFrameNanos { }
+                window.setBackgroundDrawable(null)
             }
+            CompassApp(engine, tracker, settings, ::requestLocation, ::openLocationSettings)
         }
     }
 

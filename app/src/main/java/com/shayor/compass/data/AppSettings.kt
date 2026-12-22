@@ -7,7 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+/** Stored by position, so the order must not change. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Auto"), LIGHT("Light"), DARK("Dark");
+
+    /** Light, dark, auto, and round again. */
+    val next get() = entries[(ordinal + 1) % entries.size]
+
+    fun isDark(system: Boolean) = this == DARK || this == SYSTEM && system
+}
 
 /** Observable, persisted user preferences. Reads are snapshot state so the UI recomposes on change. */
 @Stable
