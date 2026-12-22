@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -34,6 +35,8 @@ private class Palette(
     val ink: Color, val onInk: Color, val muted: Color, val gold: Color, val goldLine: Color,
     val tile: Color, val track: Color, val shade: Color, val tileShadow: Float, val knobOff: Color,
     val glass: List<Float>, val rim: List<Float>, val base: List<Color>,
+    val sheet: Color, val scrim: Color,
+    val poor: Color, val fair: Color, val good: Color,
     val glowBlue: Color, val glowGold: Color, val glowWhite: Color,
 )
 
@@ -42,6 +45,8 @@ private val Day = Palette(
     tile = Color.White, track = Color(0x2B0B0B0D), shade = Color(0xFF3B4A5E), tileShadow = 0.14f, knobOff = Color.White,
     glass = listOf(0.52f, 0.34f, 0.24f), rim = listOf(0.95f, 0.45f, 0.75f),
     base = listOf(Color(0xFFD5DEE8), Color(0xFFE6E8EB), Color(0xFFDFDDD5)),
+    sheet = Color(0xFFF3F5F8), scrim = Color(0x26141A24),
+    poor = Color(0xFFB3362B), fair = Color(0xFF8F5E00), good = Color(0xFF1B7347),
     glowBlue = Color(0xFF9DBFE6), glowGold = Color(0xD9D3A02F), glowWhite = Color(0xE6FFFFFF),
 )
 
@@ -51,6 +56,8 @@ private val Night = Palette(
     tile = Color(0xFF29313C), track = Color(0x24FFFFFF), shade = Color.Black, tileShadow = 0.32f, knobOff = Color(0xFFA6AEBA),
     glass = listOf(0.115f, 0.075f, 0.05f), rim = listOf(0.26f, 0.09f, 0.17f),
     base = listOf(Color(0xFF0D131C), Color(0xFF12161D), Color(0xFF16140F)),
+    sheet = Color(0xFF1A212B), scrim = Color(0x5C000000),
+    poor = Color(0xFFFF8A7E), fair = Color(0xFFE5B65F), good = Color(0xFF6FD3A0),
     glowBlue = Color(0xCC274A78), glowGold = Color(0xA67A5310), glowWhite = Color(0x1F9FB4D0),
 )
 
@@ -70,6 +77,11 @@ object Tone {
     val Tile get() = now.tile
     val Track get() = now.track
     val KnobOff get() = now.knobOff
+    /** Red, amber, green for 1, 2 and 3 bars, blending in between. */
+    fun grade(bars: Float) = if (bars < 2f) lerp(now.poor, now.fair, (bars - 1f).coerceAtLeast(0f)) else lerp(now.fair, now.good, (bars - 2f).coerceAtMost(1f))
+    /** Popup, and the dimming behind it. */
+    val Sheet get() = now.sheet
+    val Scrim get() = now.scrim
     internal val Shade get() = now.shade
     internal val TileShadow get() = now.tileShadow
     internal val Glass get() = now.glass
@@ -94,6 +106,8 @@ private fun type(size: Float, weight: FontWeight = FontWeight.Normal, tracking: 
 /** Sizes and weights only. Colour is added where the text is drawn, so it can follow the theme. */
 object Type {
     val Hero = type(56f, tracking = -0.02f, line = 1.1f)
+    val Figure = type(44f, tracking = -0.02f, line = 1.15f)
+    val Big = type(24f)
     val Large = type(19f)
     val Title = type(16f)
     val Body = type(14.5f)
@@ -136,6 +150,7 @@ class Squircle(private val radius: Dp) : Shape {
 }
 
 object Shapes {
+    val Sheet = Squircle(34.dp)
     val Panel = Squircle(30.dp)
     val Card = Squircle(22.dp)
     val Row = Squircle(20.dp)

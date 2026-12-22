@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -171,15 +172,33 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
     }
 }
 
-/** Small glass card with a caption above its value. */
+/** Three rising bars, like signal strength. [bars] may be mid-way while it animates. */
 @Composable
-fun Reading(caption: String, modifier: Modifier = Modifier, value: @Composable () -> Unit) {
+fun Bars(bars: () -> Float, modifier: Modifier = Modifier, height: Dp = 11.dp) {
+    Spacer(modifier.size(height * 1.18f, height).graphicsLayer().drawBehind {
+        val now = bars()
+        val on = Tone.grade(now)
+        val w = size.width * 0.23f
+        val step = (size.width - w) / 2
+        for (i in 0..2) {
+            val h = size.height * (0.45f + 0.275f * i)
+            drawRoundRect(lerp(Tone.Track, on, (now - i).coerceIn(0f, 1f)), Offset(step * i, size.height - h), Size(w, h), CornerRadius(w / 2))
+        }
+    })
+}
+
+/** Small glass card with a caption above its value. [note] judges the value and sits beside the caption. */
+@Composable
+fun Reading(caption: String, modifier: Modifier = Modifier, note: @Composable () -> Unit = {}, value: @Composable () -> Unit) {
     Column(
         modifier.heightIn(min = 56.dp).glass(Shapes.Row).padding(horizontal = 11.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { },
         Arrangement.Center,
     ) {
-        Label(caption, style = Type.Meta) { Tone.Muted }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Label(caption, style = Type.Meta) { Tone.Muted }
+            note()
+        }
         value()
     }
 }

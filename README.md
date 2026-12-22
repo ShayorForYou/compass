@@ -31,7 +31,7 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings.png" width="200" alt="Settings" /></td>
-    <td align="center"><img src="docs/screenshots/calibration.png" width="200" alt="Calibration guide" /></td>
+    <td align="center"><img src="docs/screenshots/calibration.png" width="200" alt="Calibration popup" /></td>
     <td></td>
   </tr>
   <tr>
@@ -49,7 +49,8 @@
 - **True or magnetic north** — corrects for local magnetic declination using your location.
 - **Live coordinates & address** — latitude/longitude in degrees-minutes-seconds plus a reverse-geocoded street address.
 - **Surface level** — mini bubble level on the main screen; tap it for a full-screen level with pitch and roll.
-- **Calibration guide** — accuracy indicator that pulses when calibration is needed, an animated figure-8 guide, and automatic completion once accuracy reaches *High*.
+- **Accuracy at a glance** — low, medium or high in words, colour and signal bars, plus whether the magnetic field is normal, strong or weak for your location.
+- **Calibration popup** — slides up over the running compass, shows the figure-8 motion filling with gold as accuracy improves, warns about nearby metal, and closes by itself once accuracy reaches *High*.
 - **Haptic ticks** — a gentle tick at every 30° mark, stronger on cardinal points.
 - **Light, dark or auto theme** that spreads over the screen from the button you tap, plus *keep screen on*.
 
@@ -106,7 +107,7 @@ app/src/main/java/com/shayor/compass/
     ├── HomeScreen.kt          Main screen
     ├── CompassDial.kt         Rotating dial, north arc and needle
     ├── LevelScreen.kt         Full-screen level
-    ├── CalibrationScreen.kt   Calibration guide
+    ├── CalibrationPopup.kt    Calibration guide
     ├── SettingsScreen.kt      Settings
     ├── LiveReadings.kt        Frame-synced motion loop and haptics
     ├── Readouts.kt            Slow read-outs: accuracy, field, altitude, pressure

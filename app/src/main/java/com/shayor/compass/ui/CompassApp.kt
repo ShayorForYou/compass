@@ -48,8 +48,8 @@ import com.shayor.compass.ui.kit.rememberThemeReveal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The screens. The other three open over the compass. */
-enum class Page { Compass, Level, Settings, Calibrate }
+/** The screens. The other two open over the compass. */
+enum class Page { Compass, Level, Settings }
 
 @Composable
 fun CompassApp(
@@ -61,6 +61,7 @@ fun CompassApp(
 ) {
     val live = remember { LiveReadings() }
     var page by rememberSaveable { mutableStateOf(Page.Compass) }
+    var calibrating by rememberSaveable { mutableStateOf(false) }
 
     // Keep the sensor remapping in sync with the display rotation (re-runs on configuration change).
     val view = LocalView.current
@@ -78,7 +79,9 @@ fun CompassApp(
     val declination = geoField?.declination
     val trueNorth = settings.trueNorth && declination != null
     SensorAnimationLoop(
-        engine, live, if (trueNorth) declination else 0f, settings.haptics,
+        engine, live, if (trueNorth) declination else 0f,
+        // Waving the phone in a figure 8 would set off a tick at every mark.
+        settings.haptics && !calibrating,
         followHeading = page == Page.Compass, followTilt = page == Page.Compass || page == Page.Level,
     )
     // The model gives nT.
@@ -113,6 +116,7 @@ fun CompassApp(
             engine, tracker, live, readouts, trueNorth, settings.theme,
             onNextTheme = { changeTheme(settings.theme.next, it) },
             open = { page = it },
+            onCalibrate = { calibrating = true },
             onRequestLocation, onOpenLocationSettings,
             Modifier
                 .fillMaxSize()
@@ -122,7 +126,7 @@ fun CompassApp(
                     scaleX = 0.94f + 0.06f * t
                     scaleY = scaleX
                 }
-                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
+                .then(if (covered || calibrating) Modifier.clearAndSetSemantics { } else Modifier),
         )
         AnimatedContent(
             page,
@@ -131,7 +135,7 @@ fun CompassApp(
                 scaleX = 1f - 0.08f * t
                 scaleY = scaleX
                 alpha = 1f - 0.35f * t
-            },
+            }.then(if (calibrating) Modifier.clearAndSetSemantics { } else Modifier),
             transitionSpec = {
                 (fadeIn(tween(240)) + scaleIn(tween(420, easing = Motion.Out), 0.96f)) togetherWith
                     (fadeOut(tween(170)) + scaleOut(tween(220), 0.96f))
@@ -150,14 +154,14 @@ fun CompassApp(
                     val back = { page = Page.Compass }
                     when (open) {
                         Page.Level -> LevelScreen(live, back, body.safeDrawingPadding())
-                        Page.Settings -> SettingsScreen(
+                        else -> SettingsScreen(
                             settings, live, declination, tracker.permissionGranted, onRequestLocation,
-                            onCalibrate = { page = Page.Calibrate }, onTheme = ::changeTheme, onBack = back, body,
+                            onCalibrate = { calibrating = true }, onTheme = ::changeTheme, onBack = back, body,
                         )
-                        else -> CalibrationScreen(readouts, live, settings.haptics, back, body.safeDrawingPadding())
                     }
                 }
             }
         }
+        CalibrationPopup(calibrating, readouts, settings.haptics) { calibrating = false }
     }
 }

@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -50,13 +49,13 @@ import com.shayor.compass.data.ThemeMode
 import com.shayor.compass.location.LocationTracker
 import com.shayor.compass.sensor.AltitudeReading
 import com.shayor.compass.sensor.CompassEngine
+import com.shayor.compass.ui.kit.Bars
 import com.shayor.compass.ui.kit.GoldChip
 import com.shayor.compass.ui.kit.Glyph
 import com.shayor.compass.ui.kit.IconButton
 import com.shayor.compass.ui.kit.InkButton
 import com.shayor.compass.ui.kit.Label
 import com.shayor.compass.ui.kit.Line
-import com.shayor.compass.ui.kit.Mark
 import com.shayor.compass.ui.kit.Motion
 import com.shayor.compass.ui.kit.Pill
 import com.shayor.compass.ui.kit.Reading
@@ -89,6 +88,7 @@ fun HomeScreen(
     theme: ThemeMode,
     onNextTheme: (Offset) -> Unit,
     open: (Page) -> Unit,
+    onCalibrate: () -> Unit,
     onRequestLocation: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -102,7 +102,7 @@ fun HomeScreen(
             constraints.maxHeight - bars.getTop(density) - bars.getBottom(density),
             Modifier.widthIn(max = 480.dp).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 14.dp),
         ) {
-            Hero(live, readouts, trueNorth, theme, onNextTheme, open, Modifier.enter(intro, 0).padding(top = 8.dp))
+            Hero(live, readouts, trueNorth, theme, onNextTheme, open, onCalibrate, Modifier.enter(intro, 0).padding(top = 8.dp))
             Box(Modifier.enter(intro, 1, from = 0.86f), Alignment.Center) {
                 if (engine.hasCompass) {
                     CompassDial(live, Modifier.padding(4.dp).size(this@BoxWithConstraints.maxWidth))
@@ -155,7 +155,7 @@ private fun FittedColumn(viewport: Int, modifier: Modifier, content: @Composable
 @Composable
 private fun Hero(
     live: LiveReadings, readouts: Readouts, trueNorth: Boolean, theme: ThemeMode,
-    onNextTheme: (Offset) -> Unit, open: (Page) -> Unit, modifier: Modifier,
+    onNextTheme: (Offset) -> Unit, open: (Page) -> Unit, onCalibrate: () -> Unit, modifier: Modifier,
 ) {
     Box(modifier) {
         Column(
@@ -171,7 +171,6 @@ private fun Hero(
                 }
                 IconButton(Line.Tune, "Settings") { open(Page.Settings) }
                 ThemeButton(theme, onNextTheme)
-                Mark({ live.heading })
             }
             Spacer(Modifier.height(18.dp))
             val direction = live.directionIndex
@@ -180,27 +179,23 @@ private fun Hero(
             RollingDegrees({ live.wheels }, { "${live.degrees} degrees" }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(18.dp))
         }
-        AccuracyPill(readouts, { open(Page.Calibrate) }, Modifier.align(Alignment.BottomCenter))
+        AccuracyPill(readouts, onCalibrate, Modifier.align(Alignment.BottomCenter))
     }
 }
 
-/** Turns gold when the compass needs attention. The visible pill is 30dp; the touch target is the full 44dp. */
+/** How far the heading can be trusted. The visible pill is 30dp; the touch target is the full 44dp. */
 @Composable
 private fun AccuracyPill(readouts: Readouts, onClick: () -> Unit, modifier: Modifier) {
     val state = readouts.accuracy
-    val alert by animateFloatAsState(if (state.isPoor) 1f else 0f, tween(400), label = "alert")
+    val bars = animateFloatAsState(state.bars.toFloat(), tween(400), label = "bars")
     Box(modifier.heightIn(min = 44.dp).pressable(Shapes.Pill, "calibrate", onClick = onClick), Alignment.Center) {
-        AccuracyReadout(state) { alert }
-    }
-}
-
-@Composable
-fun AccuracyReadout(state: AccuracyState, modifier: Modifier = Modifier, alert: () -> Float) {
-    Pill(modifier, { lerp(Tone.Tile, Tone.Gold, alert()) }) {
-        RollingLabel(accuracyLabel(state), Type.Meta) { lerp(Tone.Muted, Tone.OnGold, alert()) }
-        // Interference trumps the ± estimate: the fused sensor doesn't know the field it trusts is distorted.
-        val detail = if (state.interference) "${state.fieldUt.toInt()} µT" else headingErrorLabel(state.headingErrorDeg)
-        if (detail != null) Label(detail, style = Type.Meta) { lerp(Tone.Ink, Tone.OnGold, alert()) }
+        Pill {
+            Bars({ bars.value }, Modifier.padding(end = 2.dp))
+            RollingLabel(accuracyLabel(state.level), Type.Meta) { Tone.grade(bars.value) }
+            // Interference trumps the ± estimate: the fused sensor doesn't know the field it trusts is distorted.
+            val detail = if (state.interference) "Interference" else headingErrorLabel(state.headingErrorDeg)
+            if (detail != null) Label(detail, style = Type.Meta)
+        }
     }
 }
 
@@ -289,7 +284,9 @@ private fun YourLocation(
                 if (engine.hasBarometer) Reading("Pressure", cell) {
                     Label(if (readouts.pressure > 0) "${readouts.pressure} hPa" else "—", maxLines = 2)
                 }
-                if (engine.hasCompass) Reading("Field", cell) {
+                if (engine.hasCompass) Reading("Field", cell, note = {
+                    readouts.accuracy.fieldGrade?.let { (word, bars) -> Label(word, style = Type.Meta) { Tone.grade(bars.toFloat()) } }
+                }) {
                     Label(if (readouts.strength > 0) "${readouts.strength} µT" else "—", maxLines = 2)
                 }
             }

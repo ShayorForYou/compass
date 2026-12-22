@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,9 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -152,29 +149,6 @@ fun Modifier.pressable(
 fun Modifier.switchable(shape: Shape, checked: Boolean, onChange: (Boolean) -> Unit): Modifier = this
     .graphicsLayer()
     .toggleable(checked, null, PressEffect(shape, 0.98f), role = Role.Switch, onValueChange = onChange)
-
-/** Traces [progress] around the outline in gold, starting from the top centre. */
-fun Modifier.tracedBy(progress: State<Float>, shape: Shape): Modifier = drawWithCache {
-    val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val measure = PathMeasure().apply { setPath(outline, true) }
-    val length = measure.length
-    val start = size.width / 2 - 45.dp.toPx() // the path begins where the top-left corner ends
-    val segment = Path()
-    val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-    onDrawWithContent {
-        drawContent()
-        val p = progress.value.coerceIn(0f, 1f)
-        if (p >= 1f) {
-            drawPath(outline, Tone.GoldLine, style = stroke)
-        } else if (p > 0f) {
-            val stop = start + length * p
-            segment.reset()
-            measure.getSegment(start, stop.coerceAtMost(length), segment, true)
-            if (stop > length) measure.getSegment(0f, stop - length, segment, true)
-            drawPath(segment, Tone.GoldLine, style = stroke)
-        }
-    }
-}
 
 /** One clock per screen drives the staggered entrance of all its parts. */
 @Stable

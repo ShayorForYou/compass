@@ -23,12 +23,12 @@ data class AccuracyState(
 )
 
 // Earth's field is ~22–67 µT everywhere; outside that (with a margin) it can't be the bare geomagnetic field.
-private const val EARTH_MIN_UT = 20f
-private const val EARTH_MAX_UT = 70f
+internal const val EARTH_MIN_UT = 20f
+internal const val EARTH_MAX_UT = 70f
 // Relative gap from the expected field at which the heading becomes suspect / unusable. The model (WMM) itself is
 // good to ~1%, so anything past these is local distortion or miscalibration.
 private const val FIELD_GAP_MEDIUM = 0.10f
-private const val FIELD_GAP_BAD = 0.20f
+internal const val FIELD_GAP_BAD = 0.20f
 private const val FIELD_GAP_CLEAR = 0.17f // hysteresis: interference clears only below this
 
 fun assessAccuracy(
@@ -67,8 +67,6 @@ fun assessAccuracy(
 fun headingErrorLabel(headingErrorDeg: Float): String? =
     if (headingErrorDeg.isNaN()) null else "±${headingErrorDeg.roundToInt().coerceAtLeast(1)}°"
 
-fun accuracyLabel(state: AccuracyState) = if (state.interference) "Interference" else accuracyLabel(state.level)
-
 fun accuracyLabel(accuracy: Int) = when (accuracy) {
     SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High accuracy"
     SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium accuracy"
@@ -76,5 +74,19 @@ fun accuracyLabel(accuracy: Int) = when (accuracy) {
     else -> "Calibrate"
 }
 
-/** The compass needs attention: calibrate, or move away from metal. */
-val AccuracyState.isPoor get() = interference || level <= SensorManager.SENSOR_STATUS_ACCURACY_LOW
+/** Accuracy in signal bars: 0 = not calibrated, 1 = low, 2 = medium, 3 = high. */
+val AccuracyState.bars get() = level.coerceIn(0, 3)
+
+/** How the measured field compares with Earth's, in words and on the same scale as [bars]. Null without a reading. */
+val AccuracyState.fieldGrade: Pair<String, Int>?
+    get() {
+        if (fieldUt <= 0f) return null
+        val known = !expectedUt.isNaN() && expectedUt > 0f
+        val normal = if (known) expectedUt else (EARTH_MIN_UT + EARTH_MAX_UT) / 2
+        val bars = when {
+            interference -> 1
+            known && abs(fieldUt - expectedUt) / expectedUt > FIELD_GAP_MEDIUM -> 2
+            else -> 3
+        }
+        return (if (bars == 3) "Normal" else if (fieldUt > normal) "Strong" else "Weak") to bars
+    }

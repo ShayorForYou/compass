@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 object Line {
     const val Tune = "M4 8H12.4M17.6 8H20M4 16H6.4M11.6 16H20M15 5.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0-5.2M9 13.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0-5.2"
     const val Back = "M14 6.5L8.5 12L14 17.5"
+    const val Close = "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
     const val Chevron = "M10 6.5L15.5 12L10 17.5"
     const val North = "M12 3L17.5 20L12 16.5L6.5 20Z"
     const val Pulse = "M9 5H15V19H9ZM5.5 9V15M2.8 10.8V13.2M18.5 9V15M21.2 10.8V13.2"
